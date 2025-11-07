@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Calculadora de Contas - Manaus V3</title>
+  <style>
+    :root{--bg:#f4f8fb;--card:#ffffff;--accent:#0b74de;--muted:#6b7280;--red:#ef4444;--green:#10b981;--yellow:#f59e0b}
+    body{font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;margin:0;background:var(--bg);color:#0f172a}
+    .container{max-width:1100px;margin:28px auto;padding:20px}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    header h1{font-size:20px;margin:0}
+    .card{background:var(--card);border-radius:12px;padding:16px;box-shadow:0 6px 20px rgba(14,30,37,0.06);}
+    .grid{display:grid;gap:12px}
+    .grid.cols-3{grid-template-columns: 1fr 360px 200px}
+    @media (min-width: 1100px) {
+        .grid.cols-3{grid-template-columns: 1fr 360px 200px;}
+        .card.full-width { grid-column: 1 / 4; }
+        .card.graph-card { grid-column: 1 / 3; }
+    }
+    label{font-size:13px;color:var(--muted)}
+    input,select{width:100%;padding:8px;border-radius:8px;border:1px solid #e6edf3;font-size:14px}
+    input.error, select.error{border:1px solid var(--red) !important;}
+    table{width:100%;border-collapse:collapse;margin-top:12px}
+    th,td{padding:8px;border-bottom:1px solid #eef3f8;text-align:left;font-size:13px}
+    th{background:#fbfdff;font-weight:600}
+    .muted{color:var(--muted);font-size:13px}
+    .btn{display:inline-block;padding:8px 12px;border-radius:10px;background:var(--accent);color:#fff;text-decoration:none;border:none;cursor:pointer}
+    .btn.ghost{background:transparent;color:var(--accent);border:1px solid rgba(11,116,222,0.12)}
+    .btn:disabled{opacity:0.5;cursor:not-allowed}
+    .small{font-size:12px;padding:6px 8px}
+    .flex{display:flex;gap:8px;align-items:center}
+    .right{text-align:right}
+    .preset-list{max-height:320px;overflow:auto;margin-top:8px}
+    .device-row:hover{background:#fbfdff}
+    .actions button{margin-right:6px}
+    .totals{font-weight:700;font-size:15px}
+    footer{margin-top:14px;color:var(--muted);font-size:13px}
+    .alert-red{color:var(--red);font-weight:600;padding:8px;border-radius:8px;background:rgba(239, 68, 68, 0.1)}
+    .alert-green{color:var(--green);font-weight:600;padding:8px;border-radius:8px;background:rgba(16, 185, 129, 0.1)}
+    .tooltip{position:relative;cursor:help;border-bottom:1px dotted var(--muted)}
+    .copy-btn{padding:4px 8px;font-size:11px;margin-left:8px}
+    
+    .chart-bar {
+        display: flex;
+        align-items: center;
+        margin-bottom: 6px;
+    }
+    .chart-label {
+        width: 150px;
+        font-size: 13px;
+        color: #333;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .chart-data {
+        flex-grow: 1;
+        height: 18px;
+        border-radius: 4px;
+        background: var(--accent);
+        text-align: right;
+        font-size: 11px;
+        color: white;
+        line-height: 18px;
+        padding-right: 4px;
+        min-width: 10px;
+        transition: width 0.5s ease-out;
+    }
+    @media (max-width:980px){.grid.cols-3{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="card" style="padding:12px;display:flex;align-items:center;gap:12px">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15 8L22 9L17 14L18 21L12 18L6 21L7 14L2 9L9 8L12 2Z" fill="#0b74de"/></svg>
+        <div>
+          <h1>Calculadora de Contas — Manaus (Energia e Água)</h1>
+          <div class="muted">Ferramenta local de simulação de custos com tarifas de Amazonas Energia e Águas de Manaus.</div>
+        </div>
+      </div>
+    </header>
+
+    <div class="grid cols-3" style="align-items:start">
+
+        <div class="card graph-card">
+            <h3>4. Vilões de Consumo (kWh) 📊</h3>
+            <div id="consumptionChart" style="margin-top:10px; min-height: 120px;">
+                <div class="muted">Adicione aparelhos para ver o gráfico.</div>
+            </div>
+        </div>
+        
+        <div class="card full-width">
+            <h3>3. Calculadora de Água (Águas de Manaus) 💧</h3>
+            <div style="display:flex;gap:12px;align-items:flex-end;margin-top:8px">
+                <div style="flex-grow:1">
+                    <label>Consumo Faturado (m³)</label>
+                    <input id="consumoAgua" type="number" min="0" step="1" value="25" style="width:100%"/>
+                </div>
+                <button class="btn" id="btnCalcularAgua">Calcular Água</button>
+            </div>
+
+            <table id="aguaTable" style="margin-top:16px;">
+                <thead><tr><th>Faixa (m³)</th><th>Consumo (m³)</th><th>Tarifa Água (R$/m³)</th><th>Valor Água (R$)</th><th>Tarifa Esgoto (R$/m³)</th><th>Valor Esgoto (R$)</th></tr></thead>
+                <tbody id="aguaBody"></tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="3" class="right">Total Água + Esgoto</td>
+                        <td class="totals" id="totalAgua">R$ 0,00</td>
+                        <td></td>
+                        <td class="totals" id="totalEsgoto">R$ 0,00</td>
+                    </tr>
+                    <tr>
+                        <td colspan="5" class="right">Estimativa Total (Água, Esgoto e Encargos ≈ 15%)</td>
+                        <td class="totals" id="totalAguaEstimado">R$ 0,00</td>
+                    </tr>
+                </tfoot>
+            </table>
+            <div class="muted" style="margin-top:8px">Valores aproximados baseados nas tarifas fornecidas (Residencial Comum). Para consumo > 30m³, usa-se a tarifa da última faixa. Pode haver pequenas variações por impostos/arredondamentos.</div>
+        </div>
+        
+        <div class="card">
+            <h3>1. Tarifas e Configurações (Amazonas Energia)</h3>
+            <div style="display:grid;gap:8px;margin-top:8px">
+                <label>Tarifa Base (R$/kWh)</label>
+                <input id="tarifa" type="number" step="0.001" value="0.92181" />
+
+                <label>Bandeira Tarifária (Acréscimo R$/kWh)</label>
+                <select id="bandeiraTarifaria">
+                    <option value="0.000">Verde (R$ 0,000/kWh)</option>
+                    <option value="0.018">Amarela (R$ 0,018/kWh)</option>
+                    <option value="0.039">Vermelha 1 (R$ 0,039/kWh)</option>
+                    <option value="0.094" selected>Vermelha 2 (R$ 0,094/kWh)</option>
+                </select>
+
+                <label>COSIP - Contribuição Ilum. Pública (R$ Fixo)</label>
+                <input id="cosip" type="number" step="0.01" value="53.33" />
+
+                <label>Dias por mês (para cálculo)</label>
+                <input id="diasMes" type="number" min="1" max="31" value="30" />
+
+                <label>Pesquisar aparelhos (nome)</label>
+                <input id="searchPreset" placeholder="ex: geladeira" />
+
+                <div style="display:flex;gap:8px;align-items:center">
+                    <button class="btn" id="btnAddPresetToMine">Adicionar selecionado</button>
+                    <button class="btn ghost" id="btnImportDefault">Recarregar pré-definidos</button>
+                </div>
+            </div>
+
+            <h3 style="margin-top:14px">Aparelhos pré-definidos</h3>
+            <div class="preset-list" id="presetList"></div>
+        </div>
+
+        <div class="card">
+            <h3>2. Meus aparelhos (Energia)</h3>
+            <div style="display:flex;gap:8px;margin-bottom:8px">
+                <input id="deviceName" placeholder="Nome do aparelho (ex: Geladeira)" />
+                <input id="devicePower" placeholder="Potência (W)" type="number" />
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:8px">
+                <input id="deviceHours" placeholder="Horas/dia" type="number" step="0.1" />
+                <input id="deviceDays" placeholder="Dias/mês" type="number" value="30" />
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+                <button class="btn" id="btnAddDevice">Adicionar / Atualizar</button>
+                <button class="btn ghost" id="btnClearAll">Limpar tudo</button>
+                <button class="btn ghost" id="btnExportCSV">Exportar CSV</button>
+                <button class="btn ghost" id="btnImportCSV">Importar CSV</button>
+            </div>
+
+            <table id="devicesTable">
+                <thead><tr><th>Aparelho</th><th>W</th><th>h/dia</th><th>d/mês</th><th>kWh/mês</th><th>Custo R$/mês</th><th></th></tr></thead>
+                <tbody id="devicesBody"></tbody>
+                <tfoot>
+                    <tr><td colspan="6" class="right" style="font-weight:600">Total kWh Consumo: <span id="totalKwh">0.000</span></td><td></td></tr>
+                    <tr><td colspan="5" class="right">Custo Aparelhos (Tarifa Base)</td><td class="totals" id="totalCostBase">R$ 0,00</td><td></td></tr>
+                    <tr><td colspan="5" class="right">Acréscimo da Bandeira</td><td class="totals" id="totalCostBandeira">R$ 0,00</td><td></td></tr>
+                    <tr><td colspan="5" class="right">Taxa Fixa (COSIP)</td><td class="totals" id="totalCostCosip">R$ 0,00</td><td></td></tr>
+                    <tr>
+                         <td colspan="5" class="right">**Custo Total Estimado de Energia**</td>
+                         <td class="totals alert-red" id="totalCostFinal">R$ 0,00</td>
+                         <td></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <div class="card">
+            <h3>Resumo Geral</h3>
+            <div style="margin-top:8px">
+                <div class="muted">Consumo total mensal (kWh)</div>
+                <div id="summaryKwh" style="font-size:20px;font-weight:700;margin-bottom:10px">0 kWh</div>
+
+                <div class="muted">Custo Total Energia</div>
+                <div id="summaryCost" class="alert-red" style="font-size:20px;font-weight:700;margin-bottom:10px">R$ 0,00</div>
+
+                <div class="muted">Custo Total Água (Estimado)</div>
+                <div id="summaryAgua" class="alert-green" style="font-size:20px;font-weight:700">R$ 0,00</div>
+            </div>
+
+            <hr style="margin:12px 0" />
+            <h4>Dicas de Economia 💡</h4>
+            <div class="muted" style="margin-top:8px;font-size:12px;line-height:1.4">
+                <p>**Ar-Condicionado:** Mantenha em 23°C. Limpe os filtros para eficiência máxima. Use Inverter!</p>
+                <p>**Chuveiro:** Use na posição "Verão" (ou desligado). Grande vilão em W.</p>
+                <p>**Água:** Vazamentos são caros e silenciosos. Corrija-os rapidamente para evitar faixas progressivas.</p>
+            </div>
+
+            <hr style="margin:12px 0" />
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+                <button class="btn" id="btnSimulate">Simular economia (desligar x)</button>
+                <button class="btn ghost" id="btnCompareMonth">Comparar com mês anterior</button>
+                <button class="btn ghost" id="btnResetStorage">Resetar armazenamento local</button>
+            </div>
+            
+            <input type="file" id="csvFileInput" accept=".csv" style="display:none">
+        </div>
+    </div>
+
+<footer class="muted">Criado automaticamente — Salve como arquivo .html e abra no navegador. Todos os dados ficam no armazenamento local do navegador (localStorage).</footer>
+
+  </div>
+  <script>
+    // --- LISTA DE APARELHOS PRÉ-DEFINIDOS (ATUALIZADA) ---
+    const PRESETS = [
+      // --- CLIMATIZAÇÃO (Alto Consumo em Manaus) ---
+      ["Ar-condicionado 9k BTU (Conv.)", 1000, 8, 30],
+      ["Ar-condicionado 12k BTU (Conv.)", 1500, 8, 30],
+      ["Ar-condicionado 12k BTU (Inverter)", 1000, 8, 30],
+      ["Ar-condicionado 18k BTU (Conv.)", 2000, 8, 30],
+      ["Ar-condicionado 18k BTU (Inverter)", 1300, 8, 30],
+      ["Ventilador de Mesa/Coluna", 100, 8, 30],
+      ["Ventilador de Teto", 150, 8, 30],
+      
+      // --- LINHA BRANCA (24h/dia) ---
+      ["Geladeira 1 Porta (Comum)", 90, 24, 30],
+      ["Geladeira Duplex/Frost Free", 150, 24, 30],
+      ["Geladeira Frost Free Grande", 250, 24, 30],
+      ["Freezer Horizontal/Vertical", 130, 24, 30],
+      
+      // --- AQUECIMENTO E HIGIENE (Alta Potência) ---
+      ["Chuveiro Elétrico (4.400W) - Verão", 3500, 0.33, 30],
+      ["Chuveiro Elétrico (5.500W) - Inverno", 5500, 0.33, 30],
+      ["Secador de Cabelo", 1500, 0.2, 12],
+      ["Ferro de Passar (Automático)", 1000, 1, 4],
+      ["Torneira Elétrica", 3000, 0.1, 30],
+      
+      // --- COZINHA (Uso Intermitente) ---
+      ["Micro-ondas", 1400, 0.2, 20],
+      ["Forno Elétrico (Médio)", 1500, 1, 8],
+      ["Air Fryer / Fritadeira Elétrica", 1500, 0.5, 15],
+      ["Máquina de Café", 800, 0.5, 20],
+      ["Liquidificador", 400, 0.1, 15],
+      ["Torradeira", 800, 0.1, 15],
+      
+      // --- LAVANDERIA ---
+      ["Máquina de Lavar Roupas", 500, 1, 10],
+      ["Secadora de Roupas", 2000, 1, 10],
+      ["Máquina de Lavar Louças", 1200, 1.5, 8],
+      
+      // --- ILUMINAÇÃO ---
+      ["Lâmpada LED (10W)", 10, 5, 30],
+      ["Lâmpada LED (20W)", 20, 5, 30],
+      ["Lâmpada Fluorescente (20W)", 20, 5, 30],
+      
+      // --- ENTRETENIMENTO E ESCRITÓRIO ---
+      ["Televisor LED (42-50 pol.)", 100, 5, 30],
+      ["Aparelho de Som / Home Theater", 80, 4, 20],
+      ["Computador Desktop + Monitor", 200, 6, 22],
+      ["Notebook / Laptop", 60, 6, 22],
+      ["Videogame (Ligado)", 120, 3, 20],
+      ["Roteador Wi-Fi (24h)", 10, 24, 30],
+      
+      // --- DIVERSOS ---
+      ["Aspirador de Pó", 1000, 0.5, 4],
+      ["Carregador de Celular (Total)", 5, 3, 30],
+      ["Stand-by (Diversos Aparelhos)", 10, 24, 30]
+    ];
+
+    // Storage keys
+    const KEY_DEVICES = 'energia_devices_v1';
+    const KEY_TARIFA = 'energia_tarifa_v1';
+    const KEY_DIAS = 'energia_dias_v1';
+    const KEY_BANDEIRA = 'energia_bandeira_v1';
+    const KEY_COSIP = 'energia_cosip_v1';
+    const KEY_CONSUMO_AGUA = 'agua_consumo_v1';
+    const KEY_HISTORY = 'energia_history_v1';
+
+    // --- Elementos de Energia ---
+    const deviceName = document.getElementById('deviceName');
+    const devicePower = document.getElementById('devicePower');
+    const deviceHours = document.getElementById('deviceHours');
+    const deviceDays = document.getElementById('deviceDays');
+    const btnAddDevice = document.getElementById('btnAddDevice');
+    const devicesBody = document.getElementById('devicesBody');
+    const totalKwh = document.getElementById('totalKwh');
+    const totalCostBase = document.getElementById('totalCostBase');
+    const totalCostBandeira = document.getElementById('totalCostBandeira');
+    const totalCostCosip = document.getElementById('totalCostCosip');
+    const totalCostFinal = document.getElementById('totalCostFinal');
+    const summaryKwh = document.getElementById('summaryKwh');
+    const summaryCost = document.getElementById('summaryCost');
+    const tarifaInput = document.getElementById('tarifa');
+    const diasMesInput = document.getElementById('diasMes');
+    const bandeiraInput = document.getElementById('bandeiraTarifaria');
+    const cosipInput = document.getElementById('cosip');
+    const consumptionChart = document.getElementById('consumptionChart');
+    const summaryAgua = document.getElementById('summaryAgua');
+    const presetList = document.getElementById('presetList');
+    const searchPreset = document.getElementById('searchPreset');
+    const btnAddPresetToMine = document.getElementById('btnAddPresetToMine');
+    const btnImportDefault = document.getElementById('btnImportDefault');
+    const csvFileInput = document.getElementById('csvFileInput');
+
+    let devices = loadDevices();
+    let currentEditIndex = -1;
+
+    function saveDevices(){
+      localStorage.setItem(KEY_DEVICES, JSON.stringify(devices));
+      saveToHistory();
+    }
+    function loadDevices(){
+      const raw = localStorage.getItem(KEY_DEVICES);
+      if(!raw) return [];
+      try{ return JSON.parse(raw) } catch(e){ return [] }
+    }
+    
+    function saveToHistory(){
+      const tarifaBase = Number(tarifaInput.value) || 0;
+      const bandeira = Number(bandeiraInput.value) || 0;
+      const cosip = Number(cosipInput.value) || 0;
+      let sumKwh = 0;
+      devices.forEach(d => { sumKwh += (d.power * d.hours * d.days) / 1000; });
+      const totalCost = (sumKwh * tarifaBase) + (sumKwh * bandeira) + cosip;
+      
+      const history = loadHistory();
+      const date = new Date().toISOString().split('T')[0];
+      history[date] = { kwh: sumKwh, cost: totalCost, devices: devices.length };
+      localStorage.setItem(KEY_HISTORY, JSON.stringify(history));
+    }
+    
+    function loadHistory(){
+      const raw = localStorage.getItem(KEY_HISTORY);
+      if(!raw) return {};
+      try{ return JSON.parse(raw) } catch(e){ return {} }
+    }
+
+    // Carregar e Salvar Configurações (Tarifa, Dias, Bandeira, COSIP)
+    tarifaInput.value = localStorage.getItem(KEY_TARIFA) || tarifaInput.value;
+    diasMesInput.value = localStorage.getItem(KEY_DIAS) || diasMesInput.value;
+    bandeiraInput.value = localStorage.getItem(KEY_BANDEIRA) || bandeiraInput.value;
+    cosipInput.value = localStorage.getItem(KEY_COSIP) || cosipInput.value;
+
+    tarifaInput.addEventListener('change', ()=> { localStorage.setItem(KEY_TARIFA, tarifaInput.value); renderDevices(); });
+    diasMesInput.addEventListener('change', ()=> { localStorage.setItem(KEY_DIAS, diasMesInput.value); renderDevices(); });
+    bandeiraInput.addEventListener('change', ()=> { localStorage.setItem(KEY_BANDEIRA, bandeiraInput.value); renderDevices(); });
+    cosipInput.addEventListener('change', ()=> { localStorage.setItem(KEY_COSIP, cosipInput.value); renderDevices(); });
+
+    // --- Lógica de Validação e Adição (UX) ---
+    btnAddDevice.addEventListener('click', ()=>{
+      const name = deviceName.value.trim();
+      const power = Number(devicePower.value);
+
+      deviceName.classList.remove('error');
+      devicePower.classList.remove('error');
+      deviceHours.classList.remove('error');
+      deviceDays.classList.remove('error');
+
+      if(!name){ deviceName.classList.add('error'); alert('O nome do aparelho é obrigatório.'); deviceName.focus(); return }
+      if(power<=0 || isNaN(power)){ devicePower.classList.add('error'); alert('A potência (W) deve ser um número positivo.'); devicePower.focus(); return }
+      
+      const hours = Number(deviceHours.value);
+      const days = Number(deviceDays.value) || Number(diasMesInput.value) || 30;
+      
+      if(hours<0 || isNaN(hours)){ deviceHours.classList.add('error'); alert('Horas/dia deve ser um número positivo ou zero.'); deviceHours.focus(); return }
+      if(days<=0 || isNaN(days)){ deviceDays.classList.add('error'); alert('Dias/mês deve ser um número positivo.'); deviceDays.focus(); return }
+
+      if(currentEditIndex >= 0){
+        devices[currentEditIndex] = {name, power, hours, days};
+        currentEditIndex = -1;
+        btnAddDevice.textContent = 'Adicionar / Atualizar';
+      } else {
+        const idx = devices.findIndex(x=>x.name.toLowerCase() === name.toLowerCase());
+        if(idx >= 0){ 
+          if(confirm(`Já existe um aparelho com o nome "${name}". Deseja substituir?`)){
+            devices[idx] = {name, power, hours, days};
+          } else {
+            return;
+          }
+        } else {
+          devices.push({name, power, hours, days});
+        }
+      }
+      
+      saveDevices();
+      renderDevices();
+      clearForm();
+      deviceName.focus();
+    });
+    
+    // Funções auxiliares para Devices e Presets
+    function clearForm(){ 
+      deviceName.value=''; 
+      devicePower.value=''; 
+      deviceHours.value=''; 
+      deviceDays.value = diasMesInput.value; 
+      deviceName.classList.remove('error'); 
+      devicePower.classList.remove('error'); 
+      deviceHours.classList.remove('error'); 
+      deviceDays.classList.remove('error');
+      currentEditIndex = -1;
+      btnAddDevice.textContent = 'Adicionar / Atualizar';
+    }
+    
+    function addDevice(d){
+      devices.push(d);
+      saveDevices();
+      renderDevices();
+      clearForm();
+    }
+    
+    function renderPresets(filter=''){
+      presetList.innerHTML = '';
+      const f = filter.trim().toLowerCase();
+      PRESETS.forEach((p, idx)=>{
+        const name = p[0];
+        if(f && !name.toLowerCase().includes(f)) return;
+        const el = document.createElement('div');
+        el.className = 'card device-row';
+        el.style.display = 'flex';
+        el.style.justifyContent = 'space-between';
+        el.style.alignItems = 'center';
+        el.style.padding = '8px';
+        el.innerHTML = `<div><strong>${name}</strong><div class='muted'>${p[1]} W — ${p[2]} h/dia — ${p[3]} d/mês</div></div><div><button class='btn small' data-idx='${idx}'>Adicionar</button></div>`;
+        presetList.appendChild(el);
+      });
+      presetList.querySelectorAll('button').forEach(b=>b.addEventListener('click', (ev)=>{
+        const idx = +b.dataset.idx;
+        const p = PRESETS[idx];
+        addDevice({name:p[0],power:p[1],hours:p[2],days:p[3]});
+      }));
+    }
+
+    searchPreset.addEventListener('input', ()=> renderPresets(searchPreset.value));
+    renderPresets('');
+
+    btnAddPresetToMine.addEventListener('click', ()=>{
+      const f = searchPreset.value.trim().toLowerCase();
+      const found = PRESETS.find(p => p[0].toLowerCase().includes(f));
+      if(!found) { alert('Nenhum aparelho pré-definido encontrado com esse filtro. Escolha na lista.') ; return }
+      addDevice({name:found[0],power:found[1],hours:found[2],days:found[3]});
+    });
+
+    document.getElementById('btnImportDefault').addEventListener('click', ()=>{ renderPresets(''); searchPreset.value=''; });
+    
+    // --- Renderização de Dispositivos e Totais ---
+    function renderDevices(){
+      devicesBody.innerHTML = '';
+      const tarifaBase = Number(tarifaInput.value) || 0;
+      const bandeira = Number(bandeiraInput.value) || 0;
+      const cosip = Number(cosipInput.value) || 0;
+
+      let sumKwh = 0;
+      let sumCostBase = 0;
+      let sumCostBandeira = 0;
+      
+      const chartData = []; 
+
+      devices.forEach((d, i)=>{
+        const kwhMonth = (d.power * d.hours * d.days) / 1000;
+        const costBase = kwhMonth * tarifaBase;
+        const costBandeira = kwhMonth * bandeira;
+        const costTotal = costBase + costBandeira;
+
+        sumKwh += kwhMonth;
+        sumCostBase += costBase;
+        sumCostBandeira += costBandeira;
+        
+        chartData.push({name: d.name, kwh: kwhMonth});
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${d.name}</td><td>${d.power}</td><td>${d.hours}</td><td>${d.days}</td><td>${kwhMonth.toFixed(3)}</td><td>R$ ${costTotal.toFixed(2)}</td><td class='actions'><button class='btn small' data-edit='${i}'>Editar</button> <button class='btn small' data-delete='${i}'>Remover</button></td>`;
+        devicesBody.appendChild(tr);
+      });
+
+      const sumCostFinal = sumCostBase + sumCostBandeira + cosip; 
+
+      totalKwh.textContent = sumKwh.toFixed(
