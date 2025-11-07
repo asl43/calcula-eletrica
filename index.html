@@ -487,4 +487,324 @@
 
       const sumCostFinal = sumCostBase + sumCostBandeira + cosip; 
 
-      totalKwh.textContent = sumKwh.toFixed(
+      totalKwh.textContent = sumKwh.toFixed(3);
+      totalCostBase.textContent = 'R$ ' + sumCostBase.toFixed(2);
+      totalCostBandeira.textContent = 'R$ ' + sumCostBandeira.toFixed(2);
+      totalCostCosip.textContent = 'R$ ' + cosip.toFixed(2);
+      totalCostFinal.textContent = 'R$ ' + sumCostFinal.toFixed(2);
+
+      summaryKwh.textContent = sumKwh.toFixed(3) + ' kWh';
+      summaryCost.textContent = 'R$ ' + sumCostFinal.toFixed(2);
+      
+      renderConsumptionChart(chartData, sumKwh);
+
+      document.querySelectorAll('button[data-edit]').forEach(b=>b.addEventListener('click', ()=>{
+        const i = +b.dataset.edit; 
+        const d = devices[i];
+        deviceName.value = d.name; 
+        devicePower.value = d.power; 
+        deviceHours.value = d.hours; 
+        deviceDays.value = d.days;
+        currentEditIndex = i;
+        btnAddDevice.textContent = 'Salvar Edição';
+        deviceName.focus();
+        window.scrollTo({top: 0, behavior: 'smooth'});
+      }));
+      document.querySelectorAll('button[data-delete]').forEach(b=>b.addEventListener('click', ()=>{
+        const i = +b.dataset.delete;
+        if(confirm('Remover '+devices[i].name+'?')){ 
+          devices.splice(i,1); 
+          if(currentEditIndex === i) clearForm();
+          else if(currentEditIndex > i) currentEditIndex--;
+          saveDevices(); 
+          renderDevices(); 
+        }
+      }));
+    }
+    
+    function renderConsumptionChart(data, totalKwh) {
+        consumptionChart.innerHTML = '';
+
+        if (data.length === 0) {
+            consumptionChart.innerHTML = '<div class="muted">Adicione aparelhos para ver o gráfico.</div>';
+            return;
+        }
+
+        data.sort((a, b) => b.kwh - a.kwh);
+        
+        const maxBars = 5;
+        let topKwh = 0;
+        let htmlContent = '';
+        
+        for (let i = 0; i < data.length; i++) {
+            const item = data[i];
+            
+            if (i < maxBars) {
+                const percentage = totalKwh > 0 ? (item.kwh / totalKwh) * 100 : 0;
+                topKwh += item.kwh;
+                
+                htmlContent += `
+                    <div class="chart-bar">
+                        <div class="chart-label" title="${item.name}">${item.name}</div>
+                        <div class="chart-data" style="width: ${percentage.toFixed(1)}%;">
+                            ${percentage.toFixed(1)}%
+                        </div>
+                    </div>
+                `;
+            } else {
+                break;
+            }
+        }
+        
+        const othersKwh = totalKwh - topKwh;
+        if (othersKwh > 0) {
+             const othersPercentage = (othersKwh / totalKwh) * 100;
+             htmlContent += `
+                <div class="chart-bar">
+                    <div class="chart-label" title="Outros Aparelhos">Outros</div>
+                    <div class="chart-data" style="width: ${othersPercentage.toFixed(1)}%; background: var(--yellow);">
+                        ${othersPercentage.toFixed(1)}%
+                    </div>
+                </div>
+            `;
+        }
+
+        consumptionChart.innerHTML = htmlContent;
+    }
+
+    // --- Lógica de Água ---
+    
+    const TARIFAS_AGUA = [
+      { min: 0, max: 10, tarifaAgua: 6.666, tarifaEsgoto: 1.33 },
+      { min: 11, max: 20, tarifaAgua: 11.786, tarifaEsgoto: 2.36 },
+      { min: 21, max: 30, tarifaAgua: 17.994, tarifaEsgoto: 3.60 }
+    ];
+    const MULTIPLIER_ENCARGOS = 1.15;
+    const consumoAguaInput = document.getElementById('consumoAgua');
+    const btnCalcularAgua = document.getElementById('btnCalcularAgua');
+    const aguaBody = document.getElementById('aguaBody');
+    const totalAgua = document.getElementById('totalAgua');
+    const totalEsgoto = document.getElementById('totalEsgoto');
+    const totalAguaEstimado = document.getElementById('totalAguaEstimado');
+
+    consumoAguaInput.value = localStorage.getItem(KEY_CONSUMO_AGUA) || consumoAguaInput.value;
+    consumoAguaInput.addEventListener('change', ()=> { localStorage.setItem(KEY_CONSUMO_AGUA, consumoAguaInput.value); calcularContaAgua(); });
+
+    function calcularContaAgua(){
+      const consumoTotal = Number(consumoAguaInput.value) || 0;
+      let consumoRestante = consumoTotal;
+      let totalValorAgua = 0;
+      let totalValorEsgoto = 0;
+      aguaBody.innerHTML = '';
+
+      let ultimaTarifa = null; 
+
+      TARIFAS_AGUA.forEach(faixa => {
+        ultimaTarifa = faixa;
+        let consumoNaFaixa = 0;
+
+        if (consumoRestante > 0) {
+          const limiteInferior = faixa.min === 0 ? 0 : faixa.min - 1;
+          const limiteSuperior = faixa.max;
+          const capacidadeFaixa = limiteSuperior - limiteInferior;
+
+          if (consumoTotal > limiteInferior) {
+             consumoNaFaixa = Math.min(consumoRestante, capacidadeFaixa);
+          } else {
+             consumoNaFaixa = 0;
+          }
+
+          if (consumoNaFaixa > 0) {
+              const valorAguaFaixa = consumoNaFaixa * faixa.tarifaAgua;
+              const valorEsgotoFaixa = consumoNaFaixa * faixa.tarifaEsgoto;
+
+              totalValorAgua += valorAguaFaixa;
+              totalValorEsgoto += valorEsgotoFaixa;
+              consumoRestante -= consumoNaFaixa;
+
+              const tr = document.createElement('tr');
+              tr.innerHTML = `<td>${faixa.min}–${faixa.max}</td><td>${consumoNaFaixa.toFixed(1)}</td><td>R$ ${faixa.tarifaAgua.toFixed(3)}</td><td>R$ ${valorAguaFaixa.toFixed(2)}</td><td>R$ ${faixa.tarifaEsgoto.toFixed(2)}</td><td>R$ ${valorEsgotoFaixa.toFixed(2)}</td>`;
+              aguaBody.appendChild(tr);
+          }
+        }
+      });
+      
+      if (consumoRestante > 0 && ultimaTarifa) {
+          const valorExtraAgua = consumoRestante * ultimaTarifa.tarifaAgua;
+          const valorExtraEsgoto = consumoRestante * ultimaTarifa.tarifaEsgoto;
+
+          totalValorAgua += valorExtraAgua;
+          totalValorEsgoto += valorExtraEsgoto;
+
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td style="font-style: italic;">> ${ultimaTarifa.max} (Est.)</td><td>${consumoRestante.toFixed(1)}</td><td>R$ ${ultimaTarifa.tarifaAgua.toFixed(3)}</td><td>R$ ${valorExtraAgua.toFixed(2)}</td><td>R$ ${ultimaTarifa.tarifaEsgoto.toFixed(2)}</td><td>R$ ${valorExtraEsgoto.toFixed(2)}</td>`;
+          aguaBody.appendChild(tr);
+      }
+
+      const totalComEsgoto = totalValorAgua + totalValorEsgoto;
+      const totalEstimado = totalComEsgoto * MULTIPLIER_ENCARGOS;
+
+      totalAgua.textContent = 'R$ ' + totalValorAgua.toFixed(2);
+      totalEsgoto.textContent = 'R$ ' + totalValorEsgoto.toFixed(2);
+      totalAguaEstimado.textContent = 'R$ ' + totalEstimado.toFixed(2);
+      summaryAgua.textContent = 'R$ ' + totalEstimado.toFixed(2);
+    }
+
+    btnCalcularAgua.addEventListener('click', calcularContaAgua);
+    
+    // --- Funções de Inicialização e Reset (Ajustadas) ---
+    document.getElementById('btnClearAll').addEventListener('click', ()=>{
+      if(confirm('Apagar todos os aparelhos cadastrados?')){ 
+        devices = []; 
+        clearForm();
+        saveDevices(); 
+        renderDevices(); 
+      }
+    });
+
+    document.getElementById('btnResetStorage').addEventListener('click', ()=>{
+      if(confirm('Resetar todo o armazenamento local (Energia e Água)?')){
+        localStorage.clear(); 
+        location.reload();
+      }
+    });
+    
+    // --- Exportar CSV ---
+    document.getElementById('btnExportCSV').addEventListener('click', ()=>{
+      if(devices.length === 0){ alert('Nenhum aparelho para exportar.'); return; }
+      
+      let csv = 'Nome,Potência (W),Horas/dia,Dias/mês,kWh/mês\n';
+      devices.forEach(d => {
+        const kwh = ((d.power * d.hours * d.days) / 1000).toFixed(3);
+        csv += `"${d.name}",${d.power},${d.hours},${d.days},${kwh}\n`;
+      });
+      
+      const blob = new Blob([csv], {type: 'text/csv;charset=utf-8;'});
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+      link.setAttribute('href', url);
+      link.setAttribute('download', `calculadora-manaus-${new Date().toISOString().split('T')[0]}.csv`);
+      link.style.visibility = 'hidden';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    });
+    
+    // --- Importar CSV ---
+    document.getElementById('btnImportCSV').addEventListener('click', ()=>{
+      csvFileInput.click();
+    });
+    
+    csvFileInput.addEventListener('change', (e)=>{
+      const file = e.target.files[0];
+      if(!file) return;
+      
+      const reader = new FileReader();
+      reader.onload = (ev)=>{
+        try{
+          const lines = ev.target.result.split('\n').filter(l => l.trim());
+          if(lines.length < 2){ alert('Arquivo CSV vazio ou inválido.'); return; }
+          
+          const imported = [];
+          for(let i = 1; i < lines.length; i++){
+            const parts = lines[i].split(',');
+            if(parts.length < 4) continue;
+            
+            const name = parts[0].replace(/^"|"$/g, '').trim();
+            const power = Number(parts[1]);
+            const hours = Number(parts[2]);
+            const days = Number(parts[3]);
+            
+            if(name && power > 0 && hours >= 0 && days > 0){
+              imported.push({name, power, hours, days});
+            }
+          }
+          
+          if(imported.length === 0){ alert('Nenhum aparelho válido encontrado no CSV.'); return; }
+          
+          const action = confirm(`Importar ${imported.length} aparelhos?\n\n"OK" = Adicionar aos existentes\n"Cancelar" = Substituir todos`);
+          if(action){
+            devices = [...devices, ...imported];
+          } else {
+            devices = imported;
+          }
+          
+          saveDevices();
+          renderDevices();
+          alert(`${imported.length} aparelhos importados com sucesso!`);
+          
+        } catch(err){
+          alert('Erro ao processar o arquivo CSV: ' + err.message);
+        }
+        
+        csvFileInput.value = '';
+      };
+      reader.readAsText(file);
+    });
+    
+    // --- Comparar com mês anterior ---
+    document.getElementById('btnCompareMonth').addEventListener('click', ()=>{
+      const history = loadHistory();
+      const dates = Object.keys(history).sort().reverse();
+      
+      if(dates.length < 2){
+        alert('Histórico insuficiente. Continue usando a calculadora para acumular dados.');
+        return;
+      }
+      
+      const current = history[dates[0]];
+      const previous = history[dates[1]];
+      
+      const kwhDiff = current.kwh - previous.kwh;
+      const costDiff = current.cost - previous.cost;
+      const kwhPercent = previous.kwh > 0 ? ((kwhDiff / previous.kwh) * 100).toFixed(1) : 0;
+      const costPercent = previous.cost > 0 ? ((costDiff / previous.cost) * 100).toFixed(1) : 0;
+      
+      const kwhSign = kwhDiff > 0 ? '+' : '';
+      const costSign = costDiff > 0 ? '+' : '';
+      
+      alert(`📊 Comparação: ${dates[1]} vs ${dates[0]}\n\n` +
+            `Consumo: ${kwhSign}${kwhDiff.toFixed(2)} kWh (${kwhSign}${kwhPercent}%)\n` +
+            `Custo: R$ ${costSign}${costDiff.toFixed(2)} (${costSign}${costPercent}%)\n\n` +
+            `${kwhDiff > 0 ? '⚠️ Consumo aumentou' : '✅ Consumo diminuiu'}`);
+    });
+
+    // Simulate function (usando a Tarifa Base + Bandeira)
+    document.getElementById('btnSimulate').addEventListener('click', ()=>{
+      if(devices.length===0){ alert('Nenhum aparelho cadastrado para simular.'); return }
+      const name = prompt('Digite o nome do aparelho a desligar (exatamente como está na lista):');
+      if(!name) return;
+      let matched = devices.find(d=>d.name.toLowerCase() === name.toLowerCase());
+      if(!matched){ alert('Aparelho não encontrado (verifique nome).'); return }
+
+      const tarifaBase = Number(tarifaInput.value) || 0;
+      const bandeira = Number(bandeiraInput.value) || 0;
+      const tarifaTotal = tarifaBase + bandeira;
+      
+      const kwh = (matched.power * matched.hours * matched.days)/1000;
+      const cost = kwh * tarifaTotal;
+      alert(`Desligando ${matched.name} você economizaria aproximadamente:\n${kwh.toFixed(3)} kWh/mês\nR$ ${cost.toFixed(2)}/mês (incluindo o custo da bandeira).`);
+    });
+
+    // Utility: allow double click on preset to add quickly and Enter key to add device
+    document.getElementById('presetList').addEventListener('dblclick', (e)=>{
+      const btn = e.target.closest('button'); if(!btn) return; const idx = +btn.dataset.idx; const p = PRESETS[idx]; addDevice({name:p[0],power:p[1],hours:p[2],days:p[3]});
+    });
+    
+    // Enter key support on form fields
+    [deviceName, devicePower, deviceHours, deviceDays].forEach(input => {
+      input.addEventListener('keypress', (e)=>{
+        if(e.key === 'Enter'){
+          e.preventDefault();
+          btnAddDevice.click();
+        }
+      });
+    });
+
+    // Load initial data
+    renderDevices();
+    calcularContaAgua();
+
+  </script>
+</body>
+</html>
